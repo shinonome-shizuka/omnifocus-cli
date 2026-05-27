@@ -1,0 +1,125 @@
+#!/bin/bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+LIB_DIR="$SCRIPT_DIR/lib"
+
+cmd_config() {
+    case "$1" in
+        list-projects)  echo "0:jxa" ;;
+        list-tags)      echo "0:jxa" ;;
+        find-project)   echo "1:jxa" ;;
+        list-tasks)     echo "1:jxa" ;;
+        add-task)       echo "1:jxa" ;;
+        clear-tasks)    echo "1:jxa" ;;
+        find-task)      echo "1:jxa" ;;
+        complete-task)  echo "1:jxa" ;;
+        uncomplete-task) echo "1:jxa" ;;
+        update-task)    echo "1:jxa" ;;
+        delete-task)    echo "1:jxa" ;;
+        list-inbox)     echo "0:jxa" ;;
+        export-done)    echo "0:jxa" ;;
+        scan-messages)  echo "0:jxa" ;;
+        tag-project)    echo "2:applescript" ;;
+        *)              echo "" ;;
+    esac
+}
+
+usage() {
+    cat <<EOF
+OmniFocus utility CLI
+
+Usage: ofu <command> [args...]
+
+Commands:
+  list-projects              List all projects (name + ID)
+  list-tags                  List all tags with hierarchy (name + ID)
+  find-project <keyword>     Search projects by keyword
+  find-task <keyword>        Search tasks and projects by keyword
+    Options: --id <task-id>
+  complete-task <task>       Mark task as completed
+    complete-task <project> <task>
+    Options: --id <task-id>
+  uncomplete-task <task>     Mark task as incomplete
+    uncomplete-task <project> <task>
+    Options: --id <task-id>
+  update-task <task>         Update task properties
+    update-task <project> <task>
+    Options: --note <text> --append-note <text> --defer <YYYY-MM-DD> --due <YYYY-MM-DD> --minutes <n>
+  delete-task <task>         Delete a single task
+    delete-task <project> <task>
+    Options: --id <task-id>
+  list-tasks <project>       List tasks in a project (name or ID)
+  list-inbox                 List tasks in Inbox
+  add-task <name>            Create a task (Inbox if no project given)
+    add-task <project> <name>  Create in specific project
+    Options: --note <text> --defer <YYYY-MM-DD> --due <YYYY-MM-DD> --minutes <n>
+  export-done               Export completed/dropped tasks
+    Options: --project <name> --from <date> --to <date> --format text|json
+             --output [path] --with-notes --with-dropped --dropped-only --verbose
+    Short:   -p -f -t -F -o -n -d -D -v
+  clear-tasks <project>      Delete all tasks in a project
+  tag-project <project> <tag> Add an existing tag to a project
+  scan-messages              Scan iMessage for keyword matches, create OmniFocus tasks
+    Options: --hours <n> --keywords "kw1,kw2" --limit <n> --dry-run
+
+Examples:
+  ofu list-projects
+  ofu find-project 游戏
+  ofu list-tasks "HI-FI"
+  ofu add-task "HI-FI" "新任务" --note "备注" --defer 2026-05-01 --minutes 30
+  ofu clear-tasks my4bqbvOrCv
+  ofu tag-project "HI-FI" "感兴趣"
+  ofu scan-messages --dry-run
+  ofu scan-messages --hours 48 --keywords "取件,快递,银行"
+EOF
+    exit 1
+}
+
+run_jxa() {
+    local cmd="$1"
+    shift
+    local tmpfile
+    tmpfile=$(mktemp /tmp/ofu-XXXXXX)
+    echo "var OFU_HOME = \"$SCRIPT_DIR\";" > "$tmpfile"
+    cat "$LIB_DIR/_shared.js" "$LIB_DIR/${cmd}.js" >> "$tmpfile"
+    local output rc=0
+    output=$(osascript -l JavaScript "$tmpfile" "$@" 2>&1) || rc=$?
+    rm -f "$tmpfile"
+    if [[ "$output" == Error:* ]]; then
+        echo "$output" >&2
+        return 1
+    fi
+    [ -n "$output" ] && echo "$output"
+    return "$rc"
+}
+
+if [ $# -lt 1 ]; then
+    usage
+fi
+
+CMD="$1"
+shift
+
+CONFIG=$(cmd_config "$CMD")
+if [ -z "$CONFIG" ]; then
+    echo "Error: unknown command '$CMD'" >&2
+    usage
+fi
+
+min_args="${CONFIG%%:*}"
+lang="${CONFIG#*:}"
+
+if [ $# -lt "$min_args" ]; then
+    echo "Error: $CMD requires at least $min_args argument(s)" >&2
+    exit 1
+fi
+
+case "$lang" in
+    jxa)
+        run_jxa "$CMD" "$@"
+        ;;
+    applescript)
+        osascript "$LIB_DIR/${CMD}.applescript" "$@"
+        ;;
+esac
