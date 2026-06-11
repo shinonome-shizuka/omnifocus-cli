@@ -22,6 +22,8 @@ import type {
   UpdateTagOptions,
   Folder,
   FolderFilters,
+  ExportTasksOptions,
+  ExportedTaskGroup,
 } from '../types.js';
 
 const execFileAsync = promisify(execFile);
@@ -1006,6 +1008,160 @@ export class OmniFocus {
         for (const folder of folders) {
           if (!includeDropped && !folder.effectiveActive) continue;
           results.push(serializeFolder(folder, includeDropped));
+        }
+        return JSON.stringify(results);
+      })();
+    `;
+
+    const output = await this.executeJXA(this.wrapOmniScript(omniScript));
+    return JSON.parse(output);
+  }
+
+  async exportTasks(options: ExportTasksOptions = {}): Promise<ExportedTaskGroup[]> {
+    const omniScript = `
+      ${this.OMNI_HELPERS}
+      (() => {
+        const fromDate = ${options.from ? `new Date("${this.escapeString(options.from)}")` : 'null'};
+        const toDate = ${options.to ? `new Date("${this.escapeString(options.to)}")` : 'null'};
+        const projectFilter = ${options.project ? `"${this.escapeString(options.project)}"` : 'null'};
+        const includeCompleted = ${options.includeCompleted ?? true};
+        const includeDropped = ${options.includeDropped ?? false};
+
+        function inDateRange(date) {
+          if (!date) return false;
+          const d = new Date(date);
+          if (fromDate && d < fromDate) return false;
+          if (toDate && d > toDate) return false;
+          return true;
+        }
+
+        function serializeExportedTask(task) {
+          const isCompleted = task.completed;
+          const isDropped = task.dropped;
+
+          let status = null;
+          let taskDate = null;
+          let dateField = null;
+
+          if (isCompleted && includeCompleted) {
+            status = "completed";
+            taskDate = task.completionDate;
+            dateField = "completionDate";
+          } else if (isDropped && includeDropped) {
+            status = "dropped";
+            taskDate = task.droppedDate;
+            dateField = "droppedDate";
+          }
+
+          if (!status || !inDateRange(taskDate)) return null;
+
+          const result = {
+            id: task.id.primaryKey,
+            name: task.name,
+            status: status,
+            [dateField]: taskDate ? taskDate.toISOString() : null
+          };
+
+          const tagNames = task.tags.map(t => t.name);
+          if (tagNames.length > 0) result.tags = tagNames;
+          if (task.note) result.note = task.note;
+          if (task.deferDate) result.deferDate = task.deferDate.toISOString();
+          if (task.dueDate) result.dueDate = task.dueDate.toISOString();
+          if (task.estimatedMinutes) result.estimatedMinutes = task.estimatedMinutes;
+
+          const children = [];
+          for (const child of task.tasks) {
+            const serialized = serializeExportedTask(child);
+            if (serialized) children.push(serialized);
+          }
+          if (children.length > 0) result.children = children;
+
+          return result;
+        }
+
+        function collectProjectTasks(proj) {
+          const tasks = [];
+          for (const task of proj.tasks) {
+            const serialized = serializeExportedTask(task);
+            if (serialized) tasks.push(serialized);
+          }
+          return tasks;
+        }
+
+        const result = [];
+
+        if (projectFilter) {
+          const found = findProject(projectFilter);
+          const tasks = collectProjectTasks(found);
+          if (tasks.length > 0) {
+            result.push({
+              folder: found.parentFolder ? found.parentFolder.name : null,
+              project: found.name,
+              tasks: tasks
+            });
+          }
+        } else {
+          for (const project of flattenedProjects) {
+            const tasks = collectProjectTasks(project);
+            if (tasks.length > 0) {
+              result.push({
+                folder: project.parentFolder ? project.parentFolder.name : null,
+                project: project.name,
+                tasks: tasks
+              });
+            }
+          }
+        }
+
+        return JSON.stringify(result);
+      })();
+    `;
+
+    const output = await this.executeJXA(this.wrapOmniScript(omniScript), 60000);
+    return JSON.parse(output);
+  }
+
+  async addTagToProject(idOrName: string, tagName: string): Promise<Project> {
+    const omniScript = `
+      ${this.OMNI_HELPERS}
+      (() => {
+        const project = findProject("${this.escapeString(idOrName)}");
+        const tag = findTag("${this.escapeString(tagName)}");
+        project.addTag(tag);
+        return JSON.stringify(serializeProject(project));
+      })();
+    `;
+
+    const output = await this.executeJXA(this.wrapOmniScript(omniScript));
+    return JSON.parse(output);
+  }
+
+  async clearProjectTasks(idOrName: string): Promise<{ count: number; project: string }> {
+    const omniScript = `
+      ${this.OMNI_HELPERS}
+      (() => {
+        const project = findProject("${this.escapeString(idOrName)}");
+        const tasks = Array.from(project.tasks);
+        const count = tasks.length;
+        for (let i = tasks.length - 1; i >= 0; i--) {
+          tasks[i].delete();
+        }
+        return JSON.stringify({ count, project: project.name });
+      })();
+    `;
+
+    const output = await this.executeJXA(this.wrapOmniScript(omniScript));
+    return JSON.parse(output);
+  }
+
+  async listProjectTasks(idOrName: string): Promise<Task[]> {
+    const omniScript = `
+      ${this.OMNI_HELPERS}
+      (() => {
+        const project = findProject("${this.escapeString(idOrName)}");
+        const results = [];
+        for (const task of project.tasks) {
+          results.push(serializeTask(task));
         }
         return JSON.stringify(results);
       })();

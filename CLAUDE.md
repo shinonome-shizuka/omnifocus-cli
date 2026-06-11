@@ -114,3 +114,17 @@ Both `findTask()` and `findProject()` JXA helpers accept:
 - Exact name match
 
 Commands use "idOrName" pattern for flexible lookups.
+
+## Agent skills
+
+### Issue tracker
+
+Issues tracked in GitHub. Use `gh` CLI for all operations. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Standard triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context repo. Read `CONTEXT.md` and `docs/adr/` at repo root. See `docs/agents/domain.md`.
