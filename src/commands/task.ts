@@ -131,5 +131,27 @@ export function createTaskCommand(): Command {
       })
     );
 
+  command
+    .command('export')
+    .description('Export completed/dropped tasks (JSON only)')
+    .option('-p, --project <name>', 'Filter by project')
+    .option('-f, --from <date>', 'Export tasks completed/dropped after this date')
+    .option('-t, --to <date>', 'Export tasks completed/dropped before this date')
+    .option('--include-dropped', 'Include dropped tasks')
+    .option('--completed-only', 'Only include completed tasks (default includes completed and dropped)')
+    .action(
+      withErrorHandling(async (options) => {
+        const of = new OmniFocus();
+        const result = await of.exportTasks({
+          project: options.project,
+          from: options.from,
+          to: options.to,
+          includeDropped: options.includeDropped,
+          includeCompleted: options.completedOnly ? true : undefined,
+        });
+        outputJson(result);
+      })
+    );
+
   return command;
 }

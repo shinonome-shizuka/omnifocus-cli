@@ -112,5 +112,37 @@ export function createProjectCommand(): Command {
       })
     );
 
+  command
+    .command('tag <idOrName> <tag>')
+    .description('Add a tag to a project (preserves existing tags)')
+    .action(
+      withErrorHandling(async (idOrName, tag) => {
+        const of = new OmniFocus();
+        const project = await of.addTagToProject(idOrName, tag);
+        outputJson(project);
+      })
+    );
+
+  command
+    .command('clear <idOrName>')
+    .description('Delete all tasks in a project (dry-run by default)')
+    .option('--apply', 'Actually delete tasks (default is dry-run)')
+    .action(
+      withErrorHandling(async (idOrName, options) => {
+        const of = new OmniFocus();
+        if (options.apply) {
+          const result = await of.clearProjectTasks(idOrName);
+          outputJson({ message: `Deleted ${result.count} tasks from "${result.project}"` });
+        } else {
+          const tasks = await of.listProjectTasks(idOrName);
+          outputJson({
+            message: `Dry-run: ${tasks.length} tasks would be deleted. Use --apply to execute.`,
+            count: tasks.length,
+            tasks: tasks.map(t => ({ id: t.id, name: t.name })),
+          });
+        }
+      })
+    );
+
   return command;
 }

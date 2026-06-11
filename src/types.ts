@@ -174,3 +174,31 @@ export interface UpdateTagOptions {
   name?: string;
   status?: 'active' | 'on hold' | 'dropped';
 }
+
+export interface ExportTasksOptions {
+  project?: string;
+  from?: string;
+  to?: string;
+  includeCompleted?: boolean;
+  includeDropped?: boolean;
+}
+
+export interface ExportedTaskGroup {
+  folder: string | null;
+  project: string;
+  tasks: ExportedTask[];
+}
+
+export interface ExportedTask {
+  id: string;
+  name: string;
+  status: 'completed' | 'dropped';
+  completionDate?: string | null;
+  droppedDate?: string | null;
+  tags?: string[];
+  note?: string | null;
+  deferDate?: string | null;
+  dueDate?: string | null;
+  estimatedMinutes?: number | null;
+  children?: ExportedTask[];
+}
