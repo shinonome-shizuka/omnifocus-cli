@@ -217,7 +217,7 @@ export class OmniFocus {
         parent: folder.parent ? folder.parent.name : null,
         projectCount: folder.projects.length,
         remainingProjectCount: folder.projects.filter(p => p.effectiveActive).length,
-        folderCount: folder.folders.length,
+        folderCount: childFolders.length,
         children: childFolders.map(child => serializeFolder(child, includeDropped))
       };
     }
