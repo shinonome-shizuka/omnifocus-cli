@@ -39,6 +39,8 @@ export class OmniFocus {
     function serializeTask(task) {
       const containingProject = task.containingProject;
       const tagNames = task.tags.map(t => t.name);
+      const children = task.tasks || [];
+      const parentTask = task.parent;
 
       return {
         id: task.id.primaryKey,
@@ -49,13 +51,16 @@ export class OmniFocus {
         effectivelyActive: task.effectiveActive,
         flagged: task.flagged,
         project: containingProject ? containingProject.name : null,
+        parentId: parentTask ? parentTask.id.primaryKey : null,
         tags: tagNames,
         defer: task.deferDate ? task.deferDate.toISOString() : null,
         due: task.dueDate ? task.dueDate.toISOString() : null,
         estimatedMinutes: task.estimatedMinutes || null,
         completionDate: task.completionDate ? task.completionDate.toISOString() : null,
         added: task.added ? task.added.toISOString() : null,
-        modified: task.modified ? task.modified.toISOString() : null
+        modified: task.modified ? task.modified.toISOString() : null,
+        childrenCount: children.length,
+        children: children.map(c => ({ id: c.id.primaryKey, name: c.name }))
       };
     }
 
@@ -402,6 +407,19 @@ export class OmniFocus {
         moveTasks([task], targetProject);
       `);
     }
+    if (options.parent !== undefined) {
+      if (options.parent) {
+        updates.push(`
+          const parentTask = findTask("${this.escapeString(options.parent)}");
+          moveTasks([task], parentTask.containingProject, parentTask);
+        `);
+      } else {
+        // Move to project root (remove parent)
+        updates.push(`
+          moveTasks([task], task.containingProject);
+        `);
+      }
+    }
     if (options.tags !== undefined) {
       updates.push(`replaceTagsOn(task, ${JSON.stringify(options.tags)});`);
     }
@@ -486,10 +504,13 @@ export class OmniFocus {
       ${this.OMNI_HELPERS}
       (() => {
         ${
-          options.project
-            ? `const targetProject = findProject("${this.escapeString(options.project)}");
+          options.parent
+            ? `const parentTask = findTask("${this.escapeString(options.parent)}");
+             const task = new Task("${this.escapeString(options.name)}", parentTask);`
+            : options.project
+              ? `const targetProject = findProject("${this.escapeString(options.project)}");
              const task = new Task("${this.escapeString(options.name)}", targetProject);`
-            : `const task = new Task("${this.escapeString(options.name)}");`
+              : `const task = new Task("${this.escapeString(options.name)}");`
         }
 
         ${options.note ? `task.note = "${this.escapeString(options.note)}";` : ''}
@@ -1225,6 +1246,11 @@ export class OmniFocus {
         const count = tasks.length;
         for (let i = tasks.length - 1; i >= 0; i--) {
           deleteObject(tasks[i]);
+          if (i > 0) {
+            // Sleep between deletions to avoid overwhelming OmniFocus
+            const start = Date.now();
+            while (Date.now() - start < 500) {} // 500ms delay
+          }
         }
         return JSON.stringify({ count, project: project.name });
       })();

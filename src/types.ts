@@ -1,3 +1,8 @@
+export interface TaskChild {
+  id: string;
+  name: string;
+}
+
 export interface Task {
   id: string;
   name: string;
@@ -7,6 +12,7 @@ export interface Task {
   effectivelyActive: boolean;
   flagged: boolean;
   project: string | null;
+  parentId: string | null;
   tags: string[];
   defer: string | null;
   due: string | null;
@@ -14,6 +20,8 @@ export interface Task {
   completionDate: string | null;
   added: string | null;
   modified: string | null;
+  childrenCount: number;
+  children: TaskChild[];
 }
 
 export interface Project {
@@ -48,6 +56,7 @@ export interface CreateTaskOptions {
   name: string;
   note?: string;
   project?: string;
+  parent?: string;
   tags?: string[];
   defer?: string;
   due?: string;
@@ -59,6 +68,7 @@ export interface UpdateTaskOptions {
   name?: string;
   note?: string;
   project?: string;
+  parent?: string;
   tags?: string[];
   defer?: string;
   due?: string;

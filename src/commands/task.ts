@@ -35,6 +35,7 @@ export function createTaskCommand(): Command {
     .command('create <name>')
     .description('Create a new task')
     .option('-p, --project <name>', 'Assign to project')
+    .option('--parent <idOrName>', 'Nest under parent task')
     .option('--note <text>', 'Add note')
     .option('-t, --tag <tags...>', 'Add tags')
     .option('-d, --due <date>', 'Set due date')
@@ -48,6 +49,7 @@ export function createTaskCommand(): Command {
           name,
           note: options.note,
           project: options.project,
+          parent: options.parent,
           tags: options.tag,
           due: options.due ? parseDateTime(options.due) : undefined,
           defer: options.defer ? parseDateTime(options.defer) : undefined,
@@ -64,6 +66,8 @@ export function createTaskCommand(): Command {
     .option('-n, --name <name>', 'New name')
     .option('--note <text>', 'New note')
     .option('-p, --project <name>', 'Move to project')
+    .option('--parent <idOrName>', 'Set parent task (nest under)')
+    .option('--no-parent', 'Remove parent (move to project root)')
     .option('-t, --tag <tags...>', 'Replace tags')
     .option('-d, --due <date>', 'Set due date')
     .option('-D, --defer <date>', 'Set defer date')
@@ -79,6 +83,7 @@ export function createTaskCommand(): Command {
           ...(options.name && { name: options.name }),
           ...(options.note !== undefined && { note: options.note }),
           ...(options.project && { project: options.project }),
+          ...(options.parent !== undefined && { parent: options.parent || '' }),
           ...(options.tag && { tags: options.tag }),
           ...(options.due !== undefined && {
             due: options.due ? parseDateTime(options.due) : null,
@@ -122,7 +127,8 @@ export function createTaskCommand(): Command {
         const deleted: string[] = [];
         const failed: Array<{ id: string; error: string }> = [];
 
-        for (const idOrName of idOrNames) {
+        for (let i = 0; i < idOrNames.length; i++) {
+          const idOrName = idOrNames[i];
           const result = await of.deleteTask(idOrName);
           if (result.success && result.id) {
             deleted.push(result.id);
@@ -130,12 +136,16 @@ export function createTaskCommand(): Command {
             failed.push({ id: idOrName, error: result.error || 'Unknown error' });
             if (!continueOnError) {
               // Stop and report what we have so far plus the remaining queue
-              const remaining = idOrNames.slice(idOrNames.indexOf(idOrName) + 1);
+              const remaining = idOrNames.slice(i + 1);
               for (const r of remaining) {
                 failed.push({ id: r, error: 'Not attempted: previous failure with --no-continue-on-error' });
               }
               break;
             }
+          }
+          // Sleep between deletions to avoid overwhelming OmniFocus
+          if (i < idOrNames.length - 1) {
+            await new Promise(resolve => setTimeout(resolve, 500));
           }
         }
 
@@ -194,6 +204,40 @@ export function createTaskCommand(): Command {
           includeCompleted: options.completedOnly ? true : undefined,
         });
         outputJson(result);
+      })
+    );
+
+  command
+    .command('tree')
+    .description('Show task hierarchy (nested structure)')
+    .option('-p, --project <name>', 'Filter by project')
+    .option('-c, --completed', 'Include completed tasks')
+    .action(
+      withErrorHandling(async (options) => {
+        const of = new OmniFocus();
+        const filters: TaskFilters = {
+          includeCompleted: options.completed,
+          ...(options.project && { project: options.project }),
+        };
+        const tasks = await of.listTasks(filters);
+
+        // Build tree structure
+        const taskMap = new Map(tasks.map(t => [t.id, t]));
+        const rootTasks = tasks.filter(t => !t.parentId || !taskMap.has(t.parentId));
+
+        const buildTree = (task: Task): any => ({
+          id: task.id,
+          name: task.name,
+          completed: task.completed,
+          flagged: task.flagged,
+          project: task.project,
+          children: tasks
+            .filter(t => t.parentId === task.id)
+            .map(buildTree),
+        });
+
+        const tree = rootTasks.map(buildTree);
+        outputJson(tree);
       })
     );
 
