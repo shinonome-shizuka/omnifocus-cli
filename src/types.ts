@@ -23,6 +23,8 @@ export interface Project {
   status: 'active' | 'on hold' | 'dropped' | 'done';
   folder: string | null;
   sequential: boolean;
+  defer: string | null;
+  due: string | null;
   taskCount: number;
   remainingCount: number;
   tags: string[];
@@ -81,6 +83,8 @@ export interface UpdateProjectOptions {
   sequential?: boolean;
   tags?: string[];
   status?: 'active' | 'on hold' | 'dropped';
+  defer?: string;
+  due?: string;
 }
 
 export interface Perspective {

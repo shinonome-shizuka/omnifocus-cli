@@ -54,7 +54,7 @@ vi.mock('../../lib/omnifocus.js', () => {
 });
 
 describe('task command', () => {
-  let originalExitCode: string | undefined;
+  let originalExitCode: string | number | null | undefined;
 
   beforeEach(() => {
     originalExitCode = process.exitCode;

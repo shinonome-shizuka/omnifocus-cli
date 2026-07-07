@@ -72,6 +72,8 @@ export class OmniFocus {
         status: projectStatusToString(project.status),
         folder: parentFolder ? parentFolder.name : null,
         sequential: project.sequential,
+        defer: project.deferDate ? project.deferDate.toISOString() : null,
+        due: project.dueDate ? project.dueDate.toISOString() : null,
         taskCount: allTasks.length,
         remainingCount: remainingTasks.length,
         tags: tagNames
@@ -88,10 +90,26 @@ export class OmniFocus {
     }
 
     function findProject(idOrName) {
-      for (const project of flattenedProjects) {
-        if (project.id.primaryKey === idOrName || project.name === idOrName) {
-          return project;
+      // Try exact ID match first if it looks like an ID
+      const looksLikeId = /^[a-zA-Z0-9_-]{8,}$/.test(idOrName);
+      if (looksLikeId) {
+        for (const project of flattenedProjects) {
+          if (project.id.primaryKey === idOrName) return project;
         }
+      }
+      // Fall back to name match
+      const nameMatches = [];
+      for (const project of flattenedProjects) {
+        if (project.name === idOrName) nameMatches.push(project);
+      }
+      if (nameMatches.length === 1) return nameMatches[0];
+      if (nameMatches.length > 1) {
+        const ids = nameMatches.map(p => p.id.primaryKey);
+        throw new Error("Multiple projects found with name '" + idOrName + "'. Please use project ID:\\n  " + ids.join('\\n  '));
+      }
+      // If looksLikeId and no ID match, also try name match as fallback
+      if (looksLikeId) {
+        throw new Error("Project not found: " + idOrName);
       }
       throw new Error("Project not found: " + idOrName);
     }
@@ -300,11 +318,16 @@ export class OmniFocus {
       conditions.push('if (task.taskStatus !== Task.Status.Available) continue;');
     }
     if (filters.project) {
-      conditions.push(`
-        if (!task.containingProject || task.containingProject.name !== "${this.escapeString(filters.project)}") {
+      const escapedProject = this.escapeString(filters.project);
+      const looksLikeId = /^[a-zA-Z0-9_-]{8,}$/.test(filters.project);
+      const check = looksLikeId
+        ? `if (!task.containingProject || (task.containingProject.id.primaryKey !== "${escapedProject}" && task.containingProject.name !== "${escapedProject}")) {
           continue;
-        }
-      `);
+        }`
+        : `if (!task.containingProject || task.containingProject.name !== "${escapedProject}") {
+          continue;
+        }`;
+      conditions.push(check);
     }
     if (filters.tag) {
       conditions.push(`
@@ -375,7 +398,7 @@ export class OmniFocus {
     }
     if (options.project !== undefined && options.project) {
       updates.push(`
-        const targetProject = findByName(flattenedProjects, "${this.escapeString(options.project)}", "Project");
+        const targetProject = findProject("${this.escapeString(options.project)}");
         moveTasks([task], targetProject);
       `);
     }
@@ -423,6 +446,20 @@ export class OmniFocus {
     if (options.tags !== undefined) {
       updates.push(`replaceTagsOn(project, ${JSON.stringify(options.tags)});`);
     }
+    if (options.defer !== undefined) {
+      updates.push(
+        options.defer
+          ? `project.deferDate = new Date(${JSON.stringify(options.defer)});`
+          : 'project.deferDate = null;'
+      );
+    }
+    if (options.due !== undefined) {
+      updates.push(
+        options.due
+          ? `project.dueDate = new Date(${JSON.stringify(options.due)});`
+          : 'project.dueDate = null;'
+      );
+    }
 
     return updates.join('\n    ');
   }
@@ -450,7 +487,7 @@ export class OmniFocus {
       (() => {
         ${
           options.project
-            ? `const targetProject = findByName(flattenedProjects, "${this.escapeString(options.project)}", "Project");
+            ? `const targetProject = findProject("${this.escapeString(options.project)}");
              const task = new Task("${this.escapeString(options.name)}", targetProject);`
             : `const task = new Task("${this.escapeString(options.name)}");`
         }
@@ -484,15 +521,58 @@ export class OmniFocus {
     return JSON.parse(output);
   }
 
-  async deleteTask(idOrName: string): Promise<void> {
-    const omniScript = `
-      ${this.OMNI_HELPERS}
-      (() => {
-        deleteObject(findTask("${this.escapeString(idOrName)}"));
-      })();
-    `;
+  async deleteTask(idOrName: string): Promise<{ success: boolean; id?: string; error?: string }> {
+    const attempt = async (): Promise<{ success: boolean; id?: string; error?: string }> => {
+      const omniScript = `
+        ${this.OMNI_HELPERS}
+        (() => {
+          const task = findTask("${this.escapeString(idOrName)}");
+          const id = task.id.primaryKey;
+          try {
+            deleteObject(task);
+            return JSON.stringify({ success: true, id });
+          } catch (e) {
+            return JSON.stringify({ success: false, id, error: e.message || String(e) });
+          }
+        })();
+      `;
 
-    await this.executeJXA(this.wrapOmniScript(omniScript));
+      try {
+        const output = await this.executeJXA(this.wrapOmniScript(omniScript));
+        return JSON.parse(output);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes('Task not found')) {
+          return { success: false, error: `Task not found: ${idOrName}` };
+        }
+        return { success: false, error: msg || 'Unknown error during task deletion' };
+      }
+    };
+
+    const result = await attempt();
+    if (result.success) return result;
+
+    // Retry once after 500ms (transient lock)
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return attempt();
+  }
+
+  async deleteTasks(
+    idOrNames: string[]
+  ): Promise<{ deleted: string[]; failed: Array<{ id: string; error: string }> }> {
+    const deleted: string[] = [];
+    const failed: Array<{ id: string; error: string }> = [];
+
+    for (const idOrName of idOrNames) {
+      const result = await this.deleteTask(idOrName);
+      if (result.success && result.id) {
+        deleted.push(result.id);
+      } else {
+        failed.push({ id: idOrName, error: result.error || 'Unknown error' });
+      }
+    }
+
+    return { deleted, failed };
   }
 
   async listProjects(filters: ProjectFilters = {}): Promise<Project[]> {
@@ -1144,7 +1224,7 @@ export class OmniFocus {
         const tasks = Array.from(project.tasks);
         const count = tasks.length;
         for (let i = tasks.length - 1; i >= 0; i--) {
-          tasks[i].delete();
+          deleteObject(tasks[i]);
         }
         return JSON.stringify({ count, project: project.name });
       })();

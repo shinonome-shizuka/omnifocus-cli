@@ -29,12 +29,12 @@ of task update "Buy groceries" --complete   # Mark done
 ```bash
 of task list                        # List active tasks
 of task list --flagged              # Flagged tasks only
-of task list --project "Work"       # Filter by project
+of task list --project "Work"       # Filter by project (accepts ID or name)
 of task list --tag "urgent"         # Filter by tag
 of task list --completed            # Include completed
 
 of task create "Name" [options]
-  --project <name>                  # Assign to project
+  --project <name|id>               # Assign to project (accepts ID or name)
   --tag <tags...>                   # Add tags
   --due <YYYY-MM-DD>                # Set due date
   --defer <YYYY-MM-DD>              # Set defer date
@@ -50,7 +50,37 @@ of task update <name|id> [options]
 
 of task view <name|id>              # View details
 of task delete <name|id>            # Delete task
+of task delete <id1> <id2> ...      # Delete multiple tasks (default: --continue-on-error)
+of task delete <id1> <id2> --no-continue-on-error  # Stop on first error
 ```
+
+### Bulk Operations
+
+Delete multiple tasks with aggregated results:
+
+```bash
+# Delete all tasks in a project
+of task list --project "Old Project" --compact | jq -r '.[].id' | xargs of task delete
+
+# Delete with fail-fast
+of task delete id1 id2 id3 --no-continue-on-error
+
+# Pipe from search results
+of search "deprecated" | jq -r '.[].id' | xargs of task delete
+```
+
+Output format for bulk delete:
+```json
+{
+  "deleted": ["id1", "id2"],
+  "failed": [{"id": "id3", "error": "Task not found: id3"}],
+  "totalRequested": 3,
+  "totalDeleted": 2,
+  "totalFailed": 1
+}
+```
+
+Exit code: 0 if all succeed, 1 if any fail.
 
 ### Projects
 
@@ -68,6 +98,7 @@ of project create "Name" [options]
 
 of project view <name|id>           # View details
 of project delete <name|id>         # Delete project
+of project update <name|id> --defer 2026-07-06 --due 2026-11-22  # Set dates
 ```
 
 ### Tags
@@ -162,6 +193,24 @@ of task list --flagged | jq '.[] | {name, due}'  # Specific fields
   "added": "2024-01-01T10:00:00.000Z",
   "modified": "2024-01-10T15:30:00.000Z",
   "completionDate": null
+}
+```
+
+## Project Schema
+
+```json
+{
+  "id": "abc123",
+  "name": "Project Name",
+  "note": null,
+  "status": "active",
+  "folder": "Folder Name",
+  "sequential": false,
+  "defer": "2024-01-01T00:00:00.000Z",
+  "due": "2024-12-31T00:00:00.000Z",
+  "taskCount": 10,
+  "remainingCount": 8,
+  "tags": []
 }
 ```
 

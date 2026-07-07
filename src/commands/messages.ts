@@ -60,7 +60,7 @@ export function filterMessages(
 ): MatchedMessage[] {
   const matched: MatchedMessage[] = [];
   for (const msg of messages) {
-    if (msg.is_from_me === 1 || msg.is_from_me === '1') continue;
+    if (msg.is_from_me === 1) continue;
     if (!msg.text) continue;
     if (state[msg.ROWID]) continue;
 

@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { outputJson } from '../lib/output.js';
 import { withErrorHandling } from '../lib/command-utils.js';
 import { OmniFocus } from '../lib/omnifocus.js';
+import { parseDateTime } from '../lib/dates.js';
 import type { ProjectFilters, UpdateProjectOptions } from '../types.js';
 
 export function createProjectCommand(): Command {
@@ -61,6 +62,8 @@ export function createProjectCommand(): Command {
     .option('-s, --sequential', 'Make it sequential')
     .option('-p, --parallel', 'Make it parallel')
     .option('--status <status>', 'Set status (active, on hold, dropped)')
+    .option('-d, --due <date>', 'Set due date')
+    .option('-D, --defer <date>', 'Set defer date')
     .action(
       withErrorHandling(async (idOrName, options) => {
         const of = new OmniFocus();
@@ -72,6 +75,12 @@ export function createProjectCommand(): Command {
           ...(options.sequential && { sequential: true }),
           ...(options.parallel && { sequential: false }),
           ...(options.status && { status: options.status }),
+          ...(options.defer !== undefined && {
+            defer: options.defer ? parseDateTime(options.defer) : null,
+          }),
+          ...(options.due !== undefined && {
+            due: options.due ? parseDateTime(options.due) : null,
+          }),
         };
         const project = await of.updateProject(idOrName, updates);
         outputJson(project);

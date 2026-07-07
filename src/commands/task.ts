@@ -98,14 +98,58 @@ export function createTaskCommand(): Command {
     );
 
   command
-    .command('delete <idOrName>')
+    .command('delete <idOrNames...>')
     .alias('rm')
-    .description('Delete a task')
+    .description('Delete task(s). Accepts multiple IDs/names. Default: --continue-on-error.')
+    .option('--no-continue-on-error', 'Stop on first error (fail-fast)')
     .action(
-      withErrorHandling(async (idOrName) => {
+      withErrorHandling(async (idOrNames, options) => {
         const of = new OmniFocus();
-        await of.deleteTask(idOrName);
-        outputJson({ message: 'Task deleted successfully' });
+
+        if (idOrNames.length === 1) {
+          // Single delete preserves backward-compatible output
+          const result = await of.deleteTask(idOrNames[0]);
+          if (result.success) {
+            outputJson({ message: 'Task deleted successfully', id: result.id });
+          } else {
+            throw new Error(result.error || 'Failed to delete task');
+          }
+          return;
+        }
+
+        // Bulk delete: aggregate, continue on error by default
+        const continueOnError = options.continueOnError !== false;
+        const deleted: string[] = [];
+        const failed: Array<{ id: string; error: string }> = [];
+
+        for (const idOrName of idOrNames) {
+          const result = await of.deleteTask(idOrName);
+          if (result.success && result.id) {
+            deleted.push(result.id);
+          } else {
+            failed.push({ id: idOrName, error: result.error || 'Unknown error' });
+            if (!continueOnError) {
+              // Stop and report what we have so far plus the remaining queue
+              const remaining = idOrNames.slice(idOrNames.indexOf(idOrName) + 1);
+              for (const r of remaining) {
+                failed.push({ id: r, error: 'Not attempted: previous failure with --no-continue-on-error' });
+              }
+              break;
+            }
+          }
+        }
+
+        outputJson({
+          deleted,
+          failed,
+          totalRequested: idOrNames.length,
+          totalDeleted: deleted.length,
+          totalFailed: failed.length,
+        });
+
+        if (failed.length > 0) {
+          process.exitCode = 1;
+        }
       })
     );
 
