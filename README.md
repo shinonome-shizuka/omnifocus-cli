@@ -35,6 +35,7 @@ of task list --completed            # Include completed
 
 of task create "Name" [options]
   --project <name|id>               # Assign to project (accepts ID or name)
+  --parent <id|name>                # Nest under parent task
   --tag <tags...>                   # Add tags
   --due <YYYY-MM-DD>                # Set due date
   --defer <YYYY-MM-DD>              # Set defer date
@@ -47,8 +48,12 @@ of task update <name|id> [options]
   --flag / --unflag                 # Toggle flag
   --name <new-name>                 # Rename
   --project/--tag/--due/--defer     # Same as create
+  --parent <id|name>                # Nest under parent task
+  --no-parent                       # Remove parent (move to project root)
 
 of task view <name|id>              # View details
+of task tree                        # Show task hierarchy (nested structure)
+of task tree --project "Work"       # Tree filtered by project
 of task delete <name|id>            # Delete task
 of task delete <id1> <id2> ...      # Delete multiple tasks (default: --continue-on-error)
 of task delete <id1> <id2> --no-continue-on-error  # Stop on first error
@@ -166,6 +171,36 @@ Run as an MCP server for AI agent integration:
 of mcp
 ```
 
+`of mcp` now launches the single MCP server in the companion
+`omnifocus-sync-mcp-fork` checkout. The old CLI MCP implementation and its
+unprefixed tool names have been removed. Build both projects first. Sibling
+checkouts are detected; for another layout, set `OMNIFOCUS_MCP_LAUNCHER` or use:
+
+```bash
+of mcp --database-server /path/to/omnifocus-sync-mcp-fork/scripts/run.sh
+```
+
+MCP reads use the persisted local SQLite/WAL snapshot (Node >=22.16), or explicit
+remote transaction data. MCP writes call this CLI's private named-operation
+bridge, which owns application automation and commits with Omni Automation
+`Database.save()`. The server independently reads back persisted effects and
+reports verification status; this does not prove remote sync or reload externally
+written data. Cocoa / AppleScript document saving is not used. The MCP server can locate the CLI with
+`OMNIFOCUS_CLI_PATH=/path/to/omnifocus-cli/dist/cli.js`.
+Standalone CLI task/project commands remain available with their existing behavior.
+
+Ordinary MCP write responses distinguish `verified`, `pending-database`, and
+`acknowledged-unverified`. AFK and monitor transitions additionally require their
+own ownership and readback checks; use their lifecycle tools rather than ordinary
+tag edits. The companion's `of_agent_reconcile` inspects uncertain legacy writes
+and explicitly accepts observed effects or discards unchanged unwritten intents,
+without replaying an OmniFocus mutation. Stop Hooks only audit their current session.
+
+See the companion [MCP repository](https://github.com/shinonome-shizuka/omnifocus-sync-mcp)
+for read/write contracts, Hook installation, recovery, and validation boundaries.
+Changes to the tool registry require reconnecting existing MCP clients.
+
+
 ## JSON Output
 
 All commands output JSON. Use `--compact` for single-line output.
@@ -185,6 +220,7 @@ of task list --flagged | jq '.[] | {name, due}'  # Specific fields
   "completed": false,
   "flagged": true,
   "project": "Project Name",
+  "parentId": "abc123",
   "tags": ["tag1", "tag2"],
   "due": "2024-01-15T00:00:00.000Z",
   "defer": null,
@@ -192,7 +228,9 @@ of task list --flagged | jq '.[] | {name, due}'  # Specific fields
   "note": "Notes here",
   "added": "2024-01-01T10:00:00.000Z",
   "modified": "2024-01-10T15:30:00.000Z",
-  "completionDate": null
+  "completionDate": null,
+  "childrenCount": 2,
+  "children": [{"id": "child1", "name": "Subtask 1"}, {"id": "child2", "name": "Subtask 2"}]
 }
 ```
 

@@ -33,12 +33,15 @@ describe('isTaskOverdue', () => {
     tags: [],
     note: null,
     project: null,
+    parentId: null,
     due: null,
     defer: null,
     estimatedMinutes: null,
     completionDate: null,
     added: null,
     modified: null,
+    childrenCount: 0,
+    children: [],
   };
 
   it('returns false when task has no due date', () => {

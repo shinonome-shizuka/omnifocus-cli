@@ -1,0 +1,37 @@
+import {expect,it} from 'vitest';
+import vm from 'node:vm';
+import {workflowScript,nativeDatabaseScript} from '../native-write.js';
+
+it('native writes commit through the Database API and propagate failure',()=>{
+ let saves=0;const ctx={save:()=>{saves++;},document:{save:()=>{throw Error('Must not save the document');}}};
+ expect(vm.runInNewContext(nativeDatabaseScript('JSON.stringify({ok:true})'),ctx)).toBe('{"ok":true}');expect(saves).toBe(1);
+ expect(()=>vm.runInNewContext(nativeDatabaseScript('JSON.stringify({ok:true})'),{save:()=>{throw Error('Commit failed');}})).toThrow(/Commit failed/);
+ expect(()=>vm.runInNewContext(nativeDatabaseScript('throw Error("Operation failed")'),ctx)).toThrow(/Operation failed/);expect(saves).toBe(1);
+ let mutated=false;
+ expect(()=>vm.runInNewContext(nativeDatabaseScript('mutate()'),{mutate:()=>{mutated=true;}})).toThrow(/unavailable/);
+ expect(mutated).toBe(false);
+ expect(vm.runInNewContext(nativeDatabaseScript('JSON.stringify({dryRun:true})',false),ctx)).toBe('{"dryRun":true}');
+ expect(saves).toBe(1);
+});
+
+it('native workflow preserves other tags and refuses concurrent human edits',()=>{
+ const afk={name:'AFK'},progress={name:'进行中'},hitl={name:'HITL'},waiting={name:'等待'};
+ const t={id:{primaryKey:'a'},note:'human note',tags:[afk,waiting],addTag(tag:any){if(!this.tags.includes(tag))this.tags.push(tag);},removeTag(tag:any){this.tags=this.tags.filter(x=>x!==tag);}};
+ const view=()=>({note:t.note,tags:t.tags.map(x=>x.name),available:true,completed:false,dropped:false,isProject:false});
+ const ctx={flattenedTasks:[t],flattenedTags:[afk,progress,hitl,waiting],norm:(s:string)=>s,view};
+ const before=view();vm.runInNewContext(workflowScript({id:'a',event:'start',before}),ctx);
+ expect(t.tags).toContain(progress);expect(t.note).toBe('human note');
+ vm.runInNewContext(workflowScript({id:'a',event:'start',before:view()}),ctx);
+ expect(t.tags.filter(x=>x===progress)).toHaveLength(1);
+ const beforeDone=view();t.note='human edited';
+ expect(()=>vm.runInNewContext(workflowScript({id:'a',event:'done',before:beforeDone,reason:'result'}),ctx)).toThrow(/changed/);
+ vm.runInNewContext(workflowScript({id:'a',event:'done',before:view(),reason:'result'}),ctx);
+ expect(t.tags).toEqual([afk,waiting,hitl]);expect(t.note).toBe('human edited\n\n交付：result');
+});
+
+it('native workflow rejects completed or unavailable actions before writing',()=>{
+ for(const state of [{completed:true,available:true},{completed:false,available:false}]){
+  const ctx={flattenedTasks:[{id:{primaryKey:'a'}}],view:()=>({...state,tags:['AFK'],note:''}),norm:(s:string)=>s};
+  expect(()=>vm.runInNewContext(workflowScript({id:'a',event:'start',before:{note:'',tags:['AFK']}}),ctx)).toThrow(/executable/);
+ }
+});

@@ -3,7 +3,7 @@ import { outputJson } from '../lib/output.js';
 import { withErrorHandling } from '../lib/command-utils.js';
 import { OmniFocus } from '../lib/omnifocus.js';
 import { parseDateTime } from '../lib/dates.js';
-import type { TaskFilters, UpdateTaskOptions } from '../types.js';
+import type { Task, TaskFilters, UpdateTaskOptions } from '../types.js';
 
 export function createTaskCommand(): Command {
   const command = new Command('task');
