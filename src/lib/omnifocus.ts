@@ -75,7 +75,7 @@ export class OmniFocus {
         name: project.name,
         note: project.note || null,
         status: projectStatusToString(project.status),
-        folder: parentFolder ? parentFolder.name : null,
+        folder: getFolderPath(parentFolder),
         sequential: project.sequential,
         defer: project.deferDate ? project.deferDate.toISOString() : null,
         due: project.dueDate ? project.dueDate.toISOString() : null,
@@ -86,10 +86,25 @@ export class OmniFocus {
     }
 
     function findTask(idOrName) {
+      // Try exact ID match first
       for (const task of flattenedTasks) {
-        if (task.id.primaryKey === idOrName || task.name === idOrName) {
+        if (task.id.primaryKey === idOrName) {
           return task;
         }
+      }
+      // Fall back to name match
+      const nameMatches = [];
+      for (const task of flattenedTasks) {
+        if (task.name === idOrName) {
+          nameMatches.push(task);
+        }
+      }
+      if (nameMatches.length === 1) {
+        return nameMatches[0];
+      }
+      if (nameMatches.length > 1) {
+        const ids = nameMatches.map(t => t.id.primaryKey).join(', ');
+        throw new Error('Multiple tasks found with name "' + idOrName + '". Please use task ID instead:\\n  ' + ids);
       }
       throw new Error("Task not found: " + idOrName);
     }
@@ -127,6 +142,17 @@ export class OmniFocus {
         current = current.parent;
       }
       return parts.join('/');
+    }
+
+    function getFolderPath(folder) {
+      if (!folder) return null;
+      const parts = [folder.name];
+      let current = folder.parent;
+      while (current) {
+        parts.unshift(current.name);
+        current = current.parent;
+      }
+      return parts.join(' / ');
     }
 
     function findTag(idOrName) {
@@ -409,9 +435,10 @@ export class OmniFocus {
     }
     if (options.parent !== undefined) {
       if (options.parent) {
+        // ponytail: moveTasks accepts (tasks, Project|Task), passing Task as position nests under it
         updates.push(`
           const parentTask = findTask("${this.escapeString(options.parent)}");
-          moveTasks([task], parentTask.containingProject, parentTask);
+          moveTasks([task], parentTask);
         `);
       } else {
         // Move to project root (remove parent)
@@ -574,7 +601,7 @@ export class OmniFocus {
     if (result.success) return result;
 
     // Retry once after 500ms (transient lock)
-    await new Promise(resolve => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 500));
     return attempt();
   }
 
@@ -1196,7 +1223,7 @@ export class OmniFocus {
           const tasks = collectProjectTasks(found);
           if (tasks.length > 0) {
             result.push({
-              folder: found.parentFolder ? found.parentFolder.name : null,
+              folder: getFolderPath(found.parentFolder),
               project: found.name,
               tasks: tasks
             });
@@ -1206,7 +1233,7 @@ export class OmniFocus {
             const tasks = collectProjectTasks(project);
             if (tasks.length > 0) {
               result.push({
-                folder: project.parentFolder ? project.parentFolder.name : null,
+                folder: getFolderPath(project.parentFolder),
                 project: project.name,
                 tasks: tasks
               });

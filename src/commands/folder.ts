@@ -2,7 +2,7 @@ import { Command } from 'commander';
 import { outputJson } from '../lib/output.js';
 import { withErrorHandling } from '../lib/command-utils.js';
 import { OmniFocus } from '../lib/omnifocus.js';
-import type { FolderFilters } from '../types.js';
+import type { Folder, FolderFilters } from '../types.js';
 
 export function createFolderCommand(): Command {
   const command = new Command('folder');
@@ -22,15 +22,35 @@ export function createFolderCommand(): Command {
     );
 
   command
-    .command('view <idOrName>')
-    .description('View folder details and children')
+    .command('view <idOrNames...>')
+    .description('View folder(s) details and children')
     .option('-d, --dropped', 'Include dropped child folders')
     .action(
-      withErrorHandling(async (idOrName, options) => {
+      withErrorHandling(async (idOrNames, options) => {
         const of = new OmniFocus();
         const filters: FolderFilters = { includeDropped: options.dropped };
-        const folder = await of.getFolder(idOrName, filters);
-        outputJson(folder);
+
+        if (idOrNames.length === 1) {
+          const folder = await of.getFolder(idOrNames[0], filters);
+          outputJson(folder);
+          return;
+        }
+
+        const folders: Folder[] = [];
+        const failed: Array<{ id: string; error: string }> = [];
+
+        for (const idOrName of idOrNames) {
+          try {
+            const folder = await of.getFolder(idOrName, filters);
+            folders.push(folder);
+          } catch (error) {
+            const msg = error instanceof Error ? error.message : String(error);
+            process.exitCode = 1;
+            failed.push({ id: idOrName, error: msg });
+          }
+        }
+
+        outputJson({ folders, failed });
       })
     );
 

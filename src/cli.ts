@@ -13,11 +13,12 @@ import { createMcpCommand } from './commands/mcp.js';
 import { createMessagesCommand } from './commands/messages.js';
 
 const program = new Command();
+const version = typeof __VERSION__ === 'undefined' ? 'development' : __VERSION__;
 
 program
   .name('of')
   .description('A command-line interface for OmniFocus on macOS')
-  .version(__VERSION__)
+  .version(version)
   .option('-c, --compact', 'Minified JSON output (single line)')
   .exitOverride()
   .hook('preAction', (thisCommand) => {

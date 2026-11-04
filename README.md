@@ -273,3 +273,20 @@ bun link        # Link globally as `of`
 ## License
 
 MIT
+
+## Extended standalone CLI commands
+
+The standalone CLI supports bulk `task update/move/view`, `project update/delete/view/tag/clear`, `tag update/delete/view`, and `folder view`. A single target retains the original object response. Multiple targets return successful results and `failed`; any failure sets exit code 1. Updates, moves and project tagging stop on the first error unless `--continue-on-error` is supplied. Project/tag deletion continues by default; `--no-continue-on-error` stops it. Fail-fast output retains prior successes and lists untouched IDs in `skipped`. Bulk operations are sequential and are not atomic; inspect results before retrying.
+
+```bash
+of task update ID1 ID2 --flag --dry-run
+of task move ID1 ID2 --to PARENT_ID --continue-on-error
+of task list --parent PARENT_ID
+of task list --tree
+of task query --no-parent --due-before 2026-12-01
+of task delete PARENT_ID --recursive
+of project tag ID1 ID2 --tag-name Review
+of project clear ID1 ID2             # preview; --apply executes
+```
+
+Recursive deletion collects each complete subtree before deletion, deduplicates overlapping roots, and deletes descendants first. An unreadable subtree is skipped as a whole; recursive fail-fast collection errors abort all deletion. Deletion failures after execution starts can still leave partial results. Exact task IDs take precedence over names; duplicate names require an ID. Project/export folder fields contain full paths separated by ` / `.

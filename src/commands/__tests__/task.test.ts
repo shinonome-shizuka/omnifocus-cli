@@ -7,7 +7,12 @@ const mockExportTasks = vi.fn().mockResolvedValue([
     folder: null,
     project: 'TestProject',
     tasks: [
-      { id: 'task-1', name: 'Completed Task', status: 'completed', completionDate: '2026-06-10T10:00:00Z' },
+      {
+        id: 'task-1',
+        name: 'Completed Task',
+        status: 'completed',
+        completionDate: '2026-06-10T10:00:00Z',
+      },
     ],
   },
 ]);
@@ -17,16 +22,14 @@ const mockCreateTask = vi.fn().mockResolvedValue({
   name: 'New Task',
 });
 
-const mockListTasks = vi.fn().mockResolvedValue([
-  { id: 'task-1', name: 'Task 1' },
-]);
+const mockListTasks = vi.fn().mockResolvedValue([{ id: 'task-1', name: 'Task 1' }]);
 
 const mockUpdateTask = vi.fn().mockResolvedValue({
   id: 'task-1',
   name: 'Updated Task',
 });
 
-const mockDeleteTask = vi.fn().mockResolvedValue(undefined);
+const mockDeleteTask = vi.fn().mockImplementation(async (id: string) => ({ success: true, id }));
 
 const mockGetTask = vi.fn().mockResolvedValue({
   id: 'task-1',

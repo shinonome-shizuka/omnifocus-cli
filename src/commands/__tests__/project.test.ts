@@ -23,6 +23,8 @@ const mockListProjectTasks = vi.fn().mockResolvedValue([
   { id: 'task-2', name: 'Task 2' },
 ]);
 
+const mockDeleteProject = vi.fn().mockResolvedValue(undefined);
+
 // Mock the OmniFocus class
 vi.mock('../../lib/omnifocus.js', () => {
   return {
@@ -30,6 +32,7 @@ vi.mock('../../lib/omnifocus.js', () => {
       addTagToProject = mockAddTagToProject;
       clearProjectTasks = mockClearProjectTasks;
       listProjectTasks = mockListProjectTasks;
+      deleteProject = mockDeleteProject;
     },
   };
 });

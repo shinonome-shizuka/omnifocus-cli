@@ -112,12 +112,7 @@ export async function scanMessages(
   }
 
   const sql = buildSql(cutoffApple, limit);
-  const { stdout } = await execFileAsync('/usr/bin/sqlite3', [
-    dbPath,
-    '-json',
-    '-header',
-    sql,
-  ]);
+  const { stdout } = await execFileAsync('/usr/bin/sqlite3', [dbPath, '-json', '-header', sql]);
 
   if (!stdout.trim()) {
     return [];
@@ -162,7 +157,10 @@ export function createMessagesCommand(): Command {
         const matched = await scanMessages(hours, keywords, limit);
 
         if (matched.length === 0) {
-          outputJson({ message: `No matching messages found in the last ${hours} hours.`, matched: 0 });
+          outputJson({
+            message: `No matching messages found in the last ${hours} hours.`,
+            matched: 0,
+          });
           return;
         }
 
