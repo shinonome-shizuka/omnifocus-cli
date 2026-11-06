@@ -35,3 +35,23 @@ it('native workflow rejects completed or unavailable actions before writing',()=
   expect(()=>vm.runInNewContext(workflowScript({id:'a',event:'start',before:{note:'',tags:['AFK']}}),ctx)).toThrow(/executable/);
  }
 });
+
+it('rechecks the planned date and project inside the native start operation', () => {
+  const planned = new Date(1000).toISOString();
+  const afk = {name:'AFK'}, progress = {name:'进行中'};
+  const parent = {task:{id:{primaryKey:'project'}}};
+  const task = {id:{primaryKey:'a'}, containingProject:parent, addTag:() => { added++; }};
+  let added = 0;
+  const live = {planned, note:'', tags:['AFK'], available:true, isProject:false};
+  const context = {flattenedTasks:[task],flattenedTags:[afk,progress],view:()=>live,norm:(s:string)=>s};
+  const script = workflowScript({id:'a',event:'start',before:{...live,scheduled:{project:'project',planned}}});
+  live.planned = new Date(2000).toISOString();
+  expect(()=>vm.runInNewContext(script,context)).toThrow(/Scheduled Action changed/);
+  live.planned = planned;
+  parent.task.id.primaryKey = 'other';
+  expect(()=>vm.runInNewContext(script,context)).toThrow(/Scheduled Action changed/);
+  expect(added).toBe(0);
+  parent.task.id.primaryKey = 'project';
+  vm.runInNewContext(script,context);
+  expect(added).toBe(1);
+});

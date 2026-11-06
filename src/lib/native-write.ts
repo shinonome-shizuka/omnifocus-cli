@@ -12,6 +12,10 @@ export function workflowScript(args: any): string {
     const t=flattenedTasks.find(x=>x.id.primaryKey===a.id);if(!t)throw Error('Action not found');
     const v=view(t),names=v.tags.map(norm),expected=a.before.tags;
     if(v.isProject||v.completed||v.dropped||!v.available||!names.includes('AFK')||names.includes('HITL'))throw Error('Action no longer executable');
+    const scheduled=a.before.scheduled;
+    if(scheduled && (v.planned!==scheduled.planned || !(Date.parse(v.planned)<=Date.now()) ||
+       t.containingProject?.task?.id.primaryKey!==scheduled.project || names.includes('等待') || names.includes('进行中')))
+      throw Error('Scheduled Action changed before native claim');
     if(v.note!==a.before.note||JSON.stringify([...v.tags].sort())!==JSON.stringify([...expected].sort()))throw Error('Action changed before native write');
     if(a.event!=='start'&&!names.includes('进行中'))throw Error('Ownership state changed');
     const find=n=>{const found=flattenedTags.filter(x=>norm(x.name)===n);if(found.length!==1)throw Error('Missing or ambiguous workflow tag: '+n);return found[0];};

@@ -290,3 +290,5 @@ of project clear ID1 ID2             # preview; --apply executes
 ```
 
 Recursive deletion collects each complete subtree before deletion, deduplicates overlapping roots, and deletes descendants first. An unreadable subtree is skipped as a whole; recursive fail-fast collection errors abort all deletion. Deletion failures after execution starts can still leave partial results. Exact task IDs take precedence over names; duplicate names require an ID. Project/export folder fields contain full paths separated by ` / `.
+
+For AFK execution triggered by a planned date, use the companion MCP project's project-scoped scheduler. The CLI rechecks the planned date and project in OmniFocus when applying the scheduled claim.

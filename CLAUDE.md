@@ -250,3 +250,5 @@ To check whether embeddings exist, inspect `.gitnexus/meta.json` — the `stats.
 See README's extended command section for defaults and output contracts. Preserve successful results when a later bulk item fails; report skipped IDs and set `process.exitCode = 1`. Recursive deletion must not execute an incompletely collected subtree. Failure tests run commands in child processes so Bun exit-code tracking and module mocks cannot contaminate other tests. `bun run test` and `bun test` must both pass.
 
 Local `.agents/` and `.claude/` scaffolding is not shipped. The retired follow-up Hook is not the AFK lifecycle; current workflow behavior belongs to the companion MCP repository.
+
+For planned AFK starts, the native workflow script checks the current Action's own planned date and containing project's root task ID immediately before adding the progress tag. Build both repositories together when changing this contract.
