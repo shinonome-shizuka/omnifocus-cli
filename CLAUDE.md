@@ -252,3 +252,5 @@ See README's extended command section for defaults and output contracts. Preserv
 Local `.agents/` and `.claude/` scaffolding is not shipped. The retired follow-up Hook is not the AFK lifecycle; current workflow behavior belongs to the companion MCP repository.
 
 For planned AFK starts, the native workflow script checks the current Action's own planned date and containing project's root task ID immediately before adding the progress tag. Build both repositories together when changing this contract.
+
+AFK completion-only uses `notify`: release progress and return a completion receipt without HITL. `done` requires explicit acceptance (`humanAction.kind=review`); `needs_human` requires a concrete decision/material/review request. The native bridge validates this before automation. See the companion `docs/hitl-policy.md`; build both repositories together.

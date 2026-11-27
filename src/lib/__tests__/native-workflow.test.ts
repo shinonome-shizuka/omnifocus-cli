@@ -24,8 +24,8 @@ it('native workflow preserves other tags and refuses concurrent human edits',()=
  vm.runInNewContext(workflowScript({id:'a',event:'start',before:view()}),ctx);
  expect(t.tags.filter(x=>x===progress)).toHaveLength(1);
  const beforeDone=view();t.note='human edited';
- expect(()=>vm.runInNewContext(workflowScript({id:'a',event:'done',before:beforeDone,reason:'result'}),ctx)).toThrow(/changed/);
- vm.runInNewContext(workflowScript({id:'a',event:'done',before:view(),reason:'result'}),ctx);
+ expect(()=>vm.runInNewContext(workflowScript({id:'a',event:'done',humanAction:{kind:'review',request:'验收测试结果'},before:beforeDone,reason:'result'}),ctx)).toThrow(/changed/);
+ vm.runInNewContext(workflowScript({id:'a',event:'done',humanAction:{kind:'review',request:'验收测试结果'},before:view(),reason:'result'}),ctx);
  expect(t.tags).toEqual([afk,waiting,hitl]);expect(t.note).toBe('human edited\n\n交付：result');
 });
 
@@ -72,4 +72,16 @@ it('monitor start accepts reordered tags but rejects membership or note edits', 
   expect(writes).toBe(0);
   start(['生活', 'Endless', 'AFK', '等待']);
   expect(writes).toBe(1);
+});
+
+it('notify releases progress and writes a receipt without requiring or adding HITL',()=>{
+ const afk={name:'AFK'},progress={name:'进行中'},waiting={name:'等待'};
+ const t={id:{primaryKey:'a'},note:'source',tags:[afk,progress,waiting],addTag(){throw Error('No tag should be added');},removeTag(tag:any){this.tags=this.tags.filter(x=>x!==tag);}};
+ const view=()=>({note:t.note,tags:t.tags.map(x=>x.name),available:true});
+ const ctx={flattenedTasks:[t],flattenedTags:[afk,progress,waiting],norm:(s:string)=>s,view};
+ vm.runInNewContext(workflowScript({id:'a',event:'notify',before:view(),reason:'Verified'}),ctx);
+ expect(t.tags).toEqual([afk,waiting]);expect(t.note).toBe('source\n\n完成通知：Verified');
+});
+it('native handoff rejects completion-only and invalid human requests before automation',()=>{
+ for(const event of ['done','needs_human'])expect(()=>workflowScript({id:'a',event,before:{note:'',tags:['AFK','进行中']},reason:'complete'})).toThrow(/humanAction/);
 });

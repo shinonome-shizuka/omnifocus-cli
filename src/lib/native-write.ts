@@ -4,7 +4,8 @@ import { OmniFocus } from './omnifocus.js';
 
 export function workflowScript(args: any): string {
   const { id, event, before, reason, monitor } = args;
-  if (typeof id !== 'string' || !['start', 'done', 'needs_human', 'checked'].includes(event) || !before || typeof before.note !== 'string' || !Array.isArray(before.tags)) throw new Error('Invalid workflow request');
+  if (typeof id !== 'string' || !['start', 'notify', 'done', 'needs_human', 'checked'].includes(event) || !before || typeof before.note !== 'string' || !Array.isArray(before.tags)) throw new Error('Invalid workflow request');
+  if (['done','needs_human'].includes(event) && (!['decision','material','review'].includes(args.humanAction?.kind) || typeof args.humanAction.request !== 'string' || !args.humanAction.request.trim() || (event === 'done' && args.humanAction.kind !== 'review'))) throw new Error('HITL requires a concrete humanAction; use notify for completion only');
   if (monitor) return monitorWriteScript(id, event, before, reason);
   if (event === 'checked') throw new Error('checked is only valid for monitors');
   return `JSON.stringify((()=>{
@@ -20,7 +21,7 @@ export function workflowScript(args: any): string {
     if(a.event!=='start'&&!names.includes('进行中'))throw Error('Ownership state changed');
     const find=n=>{const found=flattenedTags.filter(x=>norm(x.name)===n);if(found.length!==1)throw Error('Missing or ambiguous workflow tag: '+n);return found[0];};
     if(a.event==='start')t.addTag(find('进行中'));
-    else {const h=find('HITL'),p=find('进行中');t.addTag(h);t.removeTag(p);const text=(a.event==='done'?'交付：':'需要你处理：')+a.reason;if(!(t.note||'').endsWith(text))t.note=(t.note?t.note+'\\n\\n':'')+text;}
+    else {const p=find('进行中');if(a.event!=='notify')t.addTag(find('HITL'));t.removeTag(p);const text=(a.event==='notify'?'完成通知：':a.event==='done'?'交付：':'需要你处理：')+a.reason;if(!(t.note||'').endsWith(text))t.note=(t.note?t.note+'\\n\\n':'')+text;}
     return {ok:true,id:a.id,event:a.event,tags:view(t).tags,completed:false,backend:'local'};
   })());`;
 }

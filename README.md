@@ -292,3 +292,5 @@ of project clear ID1 ID2             # preview; --apply executes
 Recursive deletion collects each complete subtree before deletion, deduplicates overlapping roots, and deletes descendants first. An unreadable subtree is skipped as a whole; recursive fail-fast collection errors abort all deletion. Deletion failures after execution starts can still leave partial results. Exact task IDs take precedence over names; duplicate names require an ID. Project/export folder fields contain full paths separated by ` / `.
 
 For AFK execution triggered by a planned date, use the companion MCP project's project-scoped scheduler. The CLI rechecks the planned date and project in OmniFocus when applying the scheduled claim.
+
+AFK completion-only uses `notify`: release progress and return a completion receipt without HITL. `done` requires explicit acceptance (`humanAction.kind=review`); `needs_human` requires a concrete decision/material/review request. The native bridge validates this before automation. See the companion `docs/hitl-policy.md`; build both repositories together.

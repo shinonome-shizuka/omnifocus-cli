@@ -83,5 +83,5 @@ if(!v.monitorEligible||!ns.includes('AFK')||!ns.includes('等待')||ns.includes(
 if(v.note!==expected.note||JSON.stringify([...v.tags].sort())!==JSON.stringify([...expected.tags].sort()))throw Error('Action changed before monitor write');
 const progress=flattenedTags.filter(t=>norm(t.name)==='进行中'),hitl=flattenedTags.filter(t=>norm(t.name)==='HITL');
 if(progress.length!==1||(['done','needs_human'].includes(event)&&hitl.length!==1))throw Error('Missing or ambiguous workflow tags');
-if(event==='start')t.addTag(progress[0]);else{if(['done','needs_human'].includes(event)){t.addTag(hitl[0]);t.note=(t.note?t.note+'\\n\\n':'')+(event==='done'?'交付：':'需要你处理：')+reason;}t.removeTag(progress[0]);}
+if(event==='start')t.addTag(progress[0]);else{if(['notify','done','needs_human'].includes(event)){if(event!=='notify')t.addTag(hitl[0]);t.note=(t.note?t.note+'\\n\\n':'')+(event==='notify'?'完成通知：':event==='done'?'交付：':'需要你处理：')+reason;}t.removeTag(progress[0]);}
 JSON.stringify({ok:true});`;}
