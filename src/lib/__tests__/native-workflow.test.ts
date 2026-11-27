@@ -55,3 +55,21 @@ it('rechecks the planned date and project inside the native start operation', ()
   vm.runInNewContext(script,context);
   expect(added).toBe(1);
 });
+
+it('monitor start accepts reordered tags but rejects membership or note edits', () => {
+  const live = {note: 'original', tags: ['Endless', '生活', 'AFK', '等待'], available: true};
+  let writes = 0;
+  const task = {id: {primaryKey: 'a'}, addTag: () => { writes++; }};
+  const context = {
+    flattenedTasks: [task], flattenedTags: [{name: '进行中'}],
+    Task: {Status: {Completed: 'completed', Dropped: 'dropped'}},
+    view: () => live, norm: (s: string) => s,
+  };
+  const start = (tags: string[], note = 'original') => vm.runInNewContext(
+    workflowScript({id: 'a', event: 'start', monitor: true, before: {tags, note}}), {...context});
+  expect(() => start(['AFK', '等待', '生活'])).toThrow(/changed/);
+  expect(() => start(live.tags, 'edited')).toThrow(/changed/);
+  expect(writes).toBe(0);
+  start(['生活', 'Endless', 'AFK', '等待']);
+  expect(writes).toBe(1);
+});

@@ -65,7 +65,7 @@ export class OmniFocus {
     }
 
     function serializeProject(project) {
-      const parentFolder = project.parentFolder;
+      const folderNames = getFolderNames(project.parentFolder);
       const allTasks = project.flattenedTasks;
       const remainingTasks = allTasks.filter(t => !t.completed);
       const tagNames = project.tags.map(t => t.name);
@@ -75,7 +75,8 @@ export class OmniFocus {
         name: project.name,
         note: project.note || null,
         status: projectStatusToString(project.status),
-        folder: getFolderPath(parentFolder),
+        folder: folderNames.length ? folderNames.join(' / ') : null,
+        folderNames,
         sequential: project.sequential,
         defer: project.deferDate ? project.deferDate.toISOString() : null,
         due: project.dueDate ? project.dueDate.toISOString() : null,
@@ -144,15 +145,19 @@ export class OmniFocus {
       return parts.join('/');
     }
 
-    function getFolderPath(folder) {
-      if (!folder) return null;
+    function getFolderNames(folder) {
+      if (!folder) return [];
       const parts = [folder.name];
       let current = folder.parent;
       while (current) {
         parts.unshift(current.name);
         current = current.parent;
       }
-      return parts.join(' / ');
+      return parts;
+    }
+
+    function getFolderPath(folder) {
+      return folder ? getFolderNames(folder).join(' / ') : null;
     }
 
     function findTag(idOrName) {

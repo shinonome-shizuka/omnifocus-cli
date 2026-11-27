@@ -30,6 +30,7 @@ export interface Project {
   note: string | null;
   status: 'active' | 'on hold' | 'dropped' | 'done';
   folder: string | null;
+  folderNames?: string[];
   sequential: boolean;
   defer: string | null;
   due: string | null;
